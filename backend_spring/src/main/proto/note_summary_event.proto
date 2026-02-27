@@ -7,5 +7,7 @@ message NoteSummaryEvent {
   string eventId = 1;
   string noteId = 2;
   string content = 3;
-  int64 timestamp = 5;
+  string status = 4;
+  string summary = 5;
+  int64 timestamp = 6;
 }
