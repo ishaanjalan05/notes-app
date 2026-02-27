@@ -6,7 +6,6 @@ option java_package = "com.notes.app.grpc";
 message NoteSummaryEvent {
   string eventId = 1;
   string noteId = 2;
-  string status = 3;
-  string summary = 4;
+  string content = 3;
   int64 timestamp = 5;
 }
