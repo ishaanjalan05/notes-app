@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+option java_multiple_files = true;
+option java_package = "com.notes.app.grpc";
+
+message NoteSummaryEvent {
+  string eventId = 1;
+  string noteId = 2;
+  string status = 3;
+  string summary = 4;
+  int64 timestamp = 5;
+}
