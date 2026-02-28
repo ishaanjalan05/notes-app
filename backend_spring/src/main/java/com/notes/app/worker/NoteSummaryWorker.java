@@ -47,18 +47,47 @@ public class NoteSummaryWorker {
           if (bytes != null) {
             NoteSummaryEvent parsedEvent = NoteSummaryEvent.parseFrom(bytes);
             String noteId = parsedEvent.getNoteId();
+            long timestamp = parsedEvent.getTimestamp();
+            String content = parsedEvent.getContent().isBlank() ? parsedEvent.getSummary() : parsedEvent.getContent();
 
             List<EventLog> logs = eventLogRepository.findByNoteIdOrderByCreatedAtAsc(noteId);
-            if (!logs.isEmpty()) {
-              EventLog log = logs.get(logs.size() - 1);
-              log.setStatus("PROCESSING");
-              eventLogRepository.save(log);
+            EventLog log;
+            if (logs.isEmpty()) {
+              log = new EventLog();
+              log.setNoteId(noteId);
+              log.setCreatedAt(timestamp);
+            } else {
+              log = logs.get(logs.size() - 1);
             }
+            log.setStatus("PROCESSING");
+            eventLogRepository.save(log);
 
-            String content = parsedEvent.getContent().isBlank() ? parsedEvent.getSummary() : parsedEvent.getContent();
-            String event = noteId + "::" + content;
-            System.out.println("NoteSummaryWorker.java: Received event: " + event);
-            generateSummary(event);
+            NoteSummaryRequest request = NoteSummaryRequest.newBuilder()
+                .setNoteId(noteId)
+                .setContent(content)
+                .build();
+
+            try {
+              NoteSummaryResponse response = mockSummaryService.getNoteSummary(request);
+              String summary = response.getSummary();
+
+              log.setStatus("COMPLETED");
+              log.setSummary(summary);
+              eventLogRepository.save(log);
+
+              String payload = "{\"noteId\":\"" + noteId + "\",\"summary\":\"" + summary
+                  + "\",\"status\":\"COMPLETED\",\"timestamp\":" + timestamp + "}";
+              socket.convertAndSend("/topic/note-summaries", payload);
+              System.out.println("NoteSummaryWorker.java: Sent to WebSocket /topic/note-summaries: " + payload);
+            } catch (Exception e) {
+              log.setStatus("FAILED");
+              eventLogRepository.save(log);
+
+              String payload = "{\"noteId\":\"" + noteId + "\",\"status\":\"FAILED\",\"timestamp\":" + timestamp
+                  + "}";
+              socket.convertAndSend("/topic/note-summaries", payload);
+              System.err.println("Error in mockSummaryService.getNoteSummary: " + e.getMessage());
+            }
           }
           // if null, just loop and wait again
         } catch (Exception e) {
@@ -71,47 +100,5 @@ public class NoteSummaryWorker {
         }
       }
     }).start();
-  }
-
-  private void generateSummary(String event) {
-    String[] parts = event.split("::", 2);
-    String noteId = parts[0];
-    String content = parts[1];
-
-    // generate summary (for demo just take first 20 chars)
-    String summary = content.length() > 20 ? content.substring(0, 20) + "..." : content;
-
-    // get the summary from the mock gRPC AI service
-    NoteSummaryResponse response = mockSummaryService.getNoteSummary(
-        NoteSummaryRequest.newBuilder().setContent(content).setNoteId(noteId).build());
-
-    // send summary to frontend via websocket
-    String destination = "/topic/note-summaries";
-    String payload = noteId + "::" + response.getSummary();
-    socket.convertAndSend(destination, payload);
-    System.out.println("NoteSummaryWorker.java: Sent to WebSocket " + destination + ": " + payload);
-
-    /**
-     * Paste into localhost:8000 dev console to test WebSocket connection:
-     * const script = document.createElement('script');
-     * script.src =
-     * 'https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js';
-     * script.onload = () => {
-     * const client = new StompJs.Client({
-     * brokerURL: 'ws://localhost:8000/ws',
-     * debug: (str) => console.log(str),
-     * onConnect: () => {
-     * console.log('Connected!');
-     * client.subscribe('/topic/note-summaries',
-     * (msg) => {
-     * console.log('Received:', msg.body);
-     * });
-     * }
-     * });
-     * client.activate();
-     * window.stompClient = client;
-     * };
-     * document.head.appendChild(script)
-     */
   }
 }

@@ -5,6 +5,7 @@ import com.notes.app.grpc.NoteSummaryResponse;
 import com.notes.app.grpc.NoteSummaryServiceGrpc;
 import io.grpc.stub.StreamObserver;
 import net.devh.boot.grpc.server.service.GrpcService;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Note: This is a mock implementation of an AI summary service.
@@ -26,7 +27,7 @@ public class MockNoteSummaryService extends NoteSummaryServiceGrpc.NoteSummarySe
 
     // simulate heavy work load time
     try {
-      Thread.sleep(500);
+      Thread.sleep(ThreadLocalRandom.current().nextLong(2000, 5001));
     } catch (InterruptedException e) {
     }
 
