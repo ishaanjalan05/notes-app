@@ -1,9 +1,13 @@
 package com.notes.app.worker;
 
 import java.time.Duration;
+import java.util.List;
 
+import com.notes.app.data.EventLog;
+import com.notes.app.data.EventLogRepository;
+import com.notes.app.grpc.NoteSummaryEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
 import net.devh.boot.grpc.client.inject.GrpcClient;
@@ -17,14 +21,17 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 
 @Component
 public class NoteSummaryWorker {
-  private final StringRedisTemplate redis;
+  private final RedisTemplate<String, byte[]> redisTemplate;
+  private final EventLogRepository eventLogRepository;
   private final SimpMessagingTemplate socket;
 
   @GrpcClient("note-summary-service")
   private NoteSummaryServiceGrpc.NoteSummaryServiceBlockingStub mockSummaryService;
 
-  public NoteSummaryWorker(StringRedisTemplate redis, SimpMessagingTemplate socket) {
-    this.redis = redis;
+  public NoteSummaryWorker(RedisTemplate<String, byte[]> redisTemplate, EventLogRepository eventLogRepository,
+      SimpMessagingTemplate socket) {
+    this.redisTemplate = redisTemplate;
+    this.eventLogRepository = eventLogRepository;
     this.socket = socket;
   }
 
@@ -32,12 +39,24 @@ public class NoteSummaryWorker {
   public void startWorker() {
     new Thread(() -> {
       System.out
-          .println("NoteSummaryWorker.java: Summary Worker started. Listening for note_summary_event_queue events");
+          .println("NoteSummaryWorker.java: Summary Worker started. Listening for note_created events");
       while (true) {
         try {
-          String event = redis.opsForList().leftPop("note_summary_event_queue", Duration.ofSeconds(30));
+          byte[] bytes = redisTemplate.opsForList().leftPop("note_created", Duration.ofSeconds(30));
 
-          if (event != null) {
+          if (bytes != null) {
+            NoteSummaryEvent parsedEvent = NoteSummaryEvent.parseFrom(bytes);
+            String noteId = parsedEvent.getNoteId();
+
+            List<EventLog> logs = eventLogRepository.findByNoteIdOrderByCreatedAtAsc(noteId);
+            if (!logs.isEmpty()) {
+              EventLog log = logs.get(logs.size() - 1);
+              log.setStatus("PROCESSING");
+              eventLogRepository.save(log);
+            }
+
+            String content = parsedEvent.getContent().isBlank() ? parsedEvent.getSummary() : parsedEvent.getContent();
+            String event = noteId + "::" + content;
             System.out.println("NoteSummaryWorker.java: Received event: " + event);
             generateSummary(event);
           }
