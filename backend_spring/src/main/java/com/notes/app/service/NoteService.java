@@ -87,9 +87,10 @@ public class NoteService {
     eventLog.setNoteId(note.getId().toString());
     eventLog.setStatus("QUEUED");
     eventLog.setCreatedAt(timestamp);
-    eventLogRepository.save(eventLog);
+    EventLog savedEventLog = eventLogRepository.save(eventLog);
 
     NoteSummaryEvent event = NoteSummaryEvent.newBuilder()
+        .setEventId(savedEventLog.getId().toString())
         .setNoteId(note.getId().toString())
         .setContent(note.getContent())
         .setStatus("QUEUED")

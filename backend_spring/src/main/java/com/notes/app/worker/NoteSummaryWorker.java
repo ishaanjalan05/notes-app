@@ -1,7 +1,7 @@
 package com.notes.app.worker;
 
 import java.time.Duration;
-import java.util.List;
+import java.util.Optional;
 
 import com.notes.app.data.EventLog;
 import com.notes.app.data.EventLogRepository;
@@ -46,19 +46,26 @@ public class NoteSummaryWorker {
 
           if (bytes != null) {
             NoteSummaryEvent parsedEvent = NoteSummaryEvent.parseFrom(bytes);
+            String eventId = parsedEvent.getEventId();
             String noteId = parsedEvent.getNoteId();
             long timestamp = parsedEvent.getTimestamp();
             String content = parsedEvent.getContent().isBlank() ? parsedEvent.getSummary() : parsedEvent.getContent();
 
-            List<EventLog> logs = eventLogRepository.findByNoteIdOrderByCreatedAtAsc(noteId);
-            EventLog log;
-            if (logs.isEmpty()) {
-              log = new EventLog();
-              log.setNoteId(noteId);
-              log.setCreatedAt(timestamp);
-            } else {
-              log = logs.get(logs.size() - 1);
+            Long eventLogId;
+            try {
+              eventLogId = Long.parseLong(eventId);
+            } catch (NumberFormatException e) {
+              System.err.println("Invalid eventId in NoteSummaryEvent: " + eventId);
+              continue;
             }
+
+            Optional<EventLog> maybeLog = eventLogRepository.findById(eventLogId);
+            if (maybeLog.isEmpty()) {
+              System.err.println("EventLog not found for eventId: " + eventId);
+              continue;
+            }
+
+            EventLog log = maybeLog.get();
             log.setStatus("PROCESSING");
             eventLogRepository.save(log);
             System.out.println("NoteSummaryWorker.java: Sent to WebSocket /topic/note-summaries: PROCESSING for note " + noteId);
