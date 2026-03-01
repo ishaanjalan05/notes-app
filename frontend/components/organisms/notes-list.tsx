@@ -5,15 +5,38 @@ import { AsyncEditPanel } from "@/components/organisms/edit-panel/async-edit-pan
 import { EditPanelSkeleton } from "@/components/organisms/edit-panel/edit-panel-skeleton";
 import { Note } from "@/types/note";
 
-const API_URL = process.env.API_URL || "http://127.0.0.1:8000";
+const GRAPHQL_URL = "http://localhost:8000/graphql";
 
 async function fetchNotes(): Promise<Note[]> {
-  const response = await fetch(`${API_URL}/api/notes`, { cache: "no-store" });
-  // db.getNotes() simulation
+  const response = await fetch(GRAPHQL_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+    body: JSON.stringify({
+      query: `
+        query {
+          notes {
+            id
+            content
+          }
+        }
+      `,
+    }),
+  });
+
   if (!response.ok) {
     throw new Error("Failed to fetch notes");
   }
-  return response.json();
+
+  const result = await response.json();
+  const notes = result?.data?.notes ?? [];
+
+  return notes.map((note: { id: string | number; content: string }) => ({
+    id: String(note.id),
+    content: note.content,
+  }));
 }
 
 interface NotesListProps {

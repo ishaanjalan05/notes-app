@@ -5,7 +5,7 @@ import { NoteForm } from "@/components/organisms/note-form";
 import { Header } from "@/components/organisms/header";
 import { useState } from "react";
 
-const API_URL = "/api/notes";
+const GRAPHQL_URL = "http://localhost:8000/graphql";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -22,22 +22,35 @@ export default function AddNotePage() {
     setStatus("submitting");
 
     try {
-      const response = await fetch(API_URL, {
+      const response = await fetch(GRAPHQL_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          content: note.content,
-          color: note.color,
+          query: `
+            mutation CreateNote($content: String!) {
+              createNote(input: { content: $content }) {
+                id
+              }
+            }
+          `,
+          variables: {
+            content: note.content,
+          },
         }),
       });
 
-      if (response.ok) {
+      const result = await response.json();
+
+      if (response.ok && !result.errors) {
         setStatus("success");
         setError(null);
 
         router.push("/");
+      } else {
+        setStatus("error");
+        setError("Error: Failed to add note.");
       }
     } catch (error) {
       setStatus("error");
