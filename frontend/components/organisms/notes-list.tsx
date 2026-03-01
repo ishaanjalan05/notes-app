@@ -103,7 +103,20 @@ export function NotesList({ selectedNoteId }: NotesListProps) {
       onConnect: () => {
         client.subscribe("/topic/note-summaries", (message) => {
           const parsedData = JSON.parse(message.body);
-          setLiveSummaries((prev) => ({ ...prev, [parsedData.noteId]: parsedData }));
+          setLiveSummaries((prev) => {
+            const existing = prev[parsedData.noteId];
+            if (existing) {
+              const incomingTimestamp = Number(parsedData.timestamp ?? 0);
+              const existingTimestamp = Number(existing.timestamp ?? 0);
+
+              if (incomingTimestamp < existingTimestamp) {
+                console.log("Ignored stale message for note", parsedData.noteId);
+                return prev;
+              }
+            }
+
+            return { ...prev, [parsedData.noteId]: parsedData };
+          });
           void refreshData(false);
         });
       },
