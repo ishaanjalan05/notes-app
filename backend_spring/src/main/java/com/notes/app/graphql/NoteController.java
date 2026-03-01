@@ -1,5 +1,6 @@
 package com.notes.app.graphql;
 
+import com.notes.app.data.EventLog;
 import com.notes.app.data.Note;
 import com.notes.app.service.NoteService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -28,8 +29,23 @@ public class NoteController {
         return noteService.getNoteById(noteId).orElse(null);
     }
 
+    @QueryMapping
+    public List<EventLog> latestEventLogs() {
+        return noteService.getLatestEventLogs();
+    }
+
     @MutationMapping
     public Note createNote(@Argument NoteInput input) {
         return noteService.createNote(input.getContent(), input.getColor() != null ? input.getColor() : "#FCA5A5");
+    }
+
+    @MutationMapping
+    public Note updateNote(@Argument Long noteId, @Argument NoteInput input) {
+        return noteService.updateNote(noteId, input.getContent(), input.getColor());
+    }
+
+    @MutationMapping
+    public boolean deleteNote(@Argument Long noteId) {
+        return noteService.deleteNote(noteId);
     }
 }

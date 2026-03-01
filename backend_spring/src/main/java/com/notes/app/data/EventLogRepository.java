@@ -7,5 +7,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface EventLogRepository extends JpaRepository<EventLog, Long> {
+  List<EventLog> findAllByOrderByCreatedAtAsc();
   List<EventLog> findByNoteIdOrderByCreatedAtAsc(String noteId);
 }

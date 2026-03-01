@@ -8,7 +8,10 @@ import com.notes.app.grpc.NoteSummaryEvent;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -32,9 +35,52 @@ public class NoteService {
     return noteRepository.findById(noteId);
   }
 
+  public List<EventLog> getLatestEventLogs() {
+    List<EventLog> logs = eventLogRepository.findAllByOrderByCreatedAtAsc();
+    Map<String, EventLog> latestByNoteId = new LinkedHashMap<>();
+
+    for (EventLog log : logs) {
+      latestByNoteId.put(log.getNoteId(), log);
+    }
+
+    return new ArrayList<>(latestByNoteId.values());
+  }
+
   public Note createNote(String content, String color) {
     // validate content and color
     Note note = noteRepository.save(new Note(content, color));
+    queueSummaryEvent(note);
+
+    return note;
+  }
+
+  public Note updateNote(Long noteId, String content, String color) {
+    Optional<Note> existing = noteRepository.findById(noteId);
+    if (existing.isEmpty()) {
+      return null;
+    }
+
+    Note note = existing.get();
+    note.setContent(content);
+    if (color != null) {
+      note.setColor(color);
+    }
+
+    Note saved = noteRepository.save(note);
+    queueSummaryEvent(saved);
+    return saved;
+  }
+
+  public boolean deleteNote(Long noteId) {
+    if (!noteRepository.existsById(noteId)) {
+      return false;
+    }
+
+    noteRepository.deleteById(noteId);
+    return true;
+  }
+
+  private void queueSummaryEvent(Note note) {
     long timestamp = System.currentTimeMillis();
 
     EventLog eventLog = new EventLog();
@@ -45,7 +91,7 @@ public class NoteService {
 
     NoteSummaryEvent event = NoteSummaryEvent.newBuilder()
         .setNoteId(note.getId().toString())
-        .setSummary(content)
+        .setContent(note.getContent())
         .setStatus("QUEUED")
         .setTimestamp(timestamp)
         .build();
@@ -53,7 +99,5 @@ public class NoteService {
     redisTemplate.opsForList().leftPush("note_created", event.toByteArray());
 
     System.out.println("NoteService.java: Queued summary job for note: " + note.getId());
-
-    return note;
   }
 }

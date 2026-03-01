@@ -29,14 +29,15 @@ export default function AddNotePage() {
         },
         body: JSON.stringify({
           query: `
-            mutation CreateNote($content: String!) {
-              createNote(input: { content: $content }) {
+            mutation CreateNote($content: String!, $color: String) {
+              createNote(input: { content: $content, color: $color }) {
                 id
               }
             }
           `,
           variables: {
             content: note.content,
+            color: note.color,
           },
         }),
       });

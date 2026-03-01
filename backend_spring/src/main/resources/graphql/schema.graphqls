@@ -1,11 +1,14 @@
 type Query {
   notes: [Note!]!
   note(noteId: ID!): Note
+  latestEventLogs: [EventLog!]!
 }
 
 type Mutation {
   # createNote(content: String!, color: String): Note!
   createNote(input: NoteInput!): Note!
+  updateNote(noteId: ID!, input: NoteInput!): Note
+  deleteNote(noteId: ID!): Boolean!
 }
 
 input NoteInput {
@@ -18,4 +21,12 @@ type Note {
   content: String!
   color: String!
   updatedAt: String!
+}
+
+type EventLog {
+  id: ID!
+  noteId: String!
+  status: String!
+  summary: String
+  createdAt: Float!
 }

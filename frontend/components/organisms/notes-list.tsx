@@ -2,7 +2,7 @@
 
 import { Client } from "@stomp/stompjs";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NoteCard } from "@/components/molecules/note-card";
 import { EditPanel } from "@/components/organisms/edit-panel/edit-panel";
 import { Note } from "@/types/note";
@@ -10,7 +10,10 @@ import { Note } from "@/types/note";
 const GRAPHQL_URL = "http://localhost:8000/graphql";
 const WS_URL = "ws://localhost:8000/ws";
 
-async function fetchNotes(): Promise<Note[]> {
+async function fetchNotesAndSummaries(): Promise<{
+  notes: Note[];
+  liveSummaries: Record<string, any>;
+}> {
   const response = await fetch(GRAPHQL_URL, {
     method: "POST",
     headers: {
@@ -25,6 +28,12 @@ async function fetchNotes(): Promise<Note[]> {
             content
             color
           }
+          latestEventLogs {
+            noteId
+            status
+            summary
+            createdAt
+          }
         }
       `,
     }),
@@ -36,12 +45,26 @@ async function fetchNotes(): Promise<Note[]> {
 
   const result = await response.json();
   const notes = result?.data?.notes ?? [];
+  const latestEventLogs = result?.data?.latestEventLogs ?? [];
 
-  return notes.map((note: { id: string | number; content: string; color?: string }) => ({
-    id: String(note.id),
-    content: note.content,
-    color: note.color,
-  }));
+  const liveSummaries: Record<string, any> = {};
+  latestEventLogs.forEach((log: { noteId: string | number; status: string; summary?: string; createdAt?: number }) => {
+    liveSummaries[String(log.noteId)] = {
+      noteId: String(log.noteId),
+      status: log.status,
+      summary: log.summary,
+      timestamp: log.createdAt,
+    };
+  });
+
+  return {
+    notes: notes.map((note: { id: string | number; content: string; color?: string }) => ({
+      id: String(note.id),
+      content: note.content,
+      color: note.color,
+    })),
+    liveSummaries,
+  };
 }
 
 interface NotesListProps {
@@ -49,18 +72,42 @@ interface NotesListProps {
 }
 
 export function NotesList({ selectedNoteId }: NotesListProps) {
+  const [liveSummaries, setLiveSummaries] = useState<Record<string, any>>({});
   const [notes, setNotes] = useState<Note[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const isFirstLoadRef = useRef(true);
+
+  const refreshData = useCallback(async (showLoading: boolean) => {
+    if (showLoading) {
+      setIsLoading(true);
+    }
+
+    try {
+      const data = await fetchNotesAndSummaries();
+      setNotes(data.notes);
+      setLiveSummaries((prev) => ({ ...data.liveSummaries, ...prev }));
+      setError(null);
+    } catch (e) {
+      setError("Failed to fetch notes");
+    } finally {
+      if (showLoading) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const client = new Client({
       brokerURL: WS_URL,
       onConnect: () => {
         client.subscribe("/topic/note-summaries", (message) => {
-          console.log(JSON.parse(message.body));
+          const parsedData = JSON.parse(message.body);
+          setLiveSummaries((prev) => ({ ...prev, [parsedData.noteId]: parsedData }));
+          void refreshData(false);
         });
       },
+      reconnectDelay: 3000,
     });
 
     client.activate();
@@ -68,35 +115,13 @@ export function NotesList({ selectedNoteId }: NotesListProps) {
     return () => {
       client.deactivate();
     };
-  }, []);
+  }, [refreshData]);
 
   useEffect(() => {
-    let mounted = true;
-
-    const loadNotes = async () => {
-      try {
-        const data = await fetchNotes();
-        if (mounted) {
-          setNotes(data);
-          setError(null);
-        }
-      } catch (e) {
-        if (mounted) {
-          setError("Failed to fetch notes");
-        }
-      } finally {
-        if (mounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    loadNotes();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    const showLoading = isFirstLoadRef.current;
+    isFirstLoadRef.current = false;
+    void refreshData(showLoading);
+  }, [selectedNoteId, refreshData]);
 
   const selectedNote = notes.find((note) => String(note.id) === selectedNoteId);
 
@@ -124,6 +149,19 @@ export function NotesList({ selectedNoteId }: NotesListProps) {
             <Link href={`/?noteId=${note.id}`} scroll={false}>
               <NoteCard content={note.content} color={note.color} date={note.date} />
             </Link>
+            {liveSummaries[note.id]?.status === "PROCESSING" && (
+              <div className="mt-2 text-sm text-gray-600">Processing...</div>
+            )}
+            {liveSummaries[note.id]?.status === "COMPLETED" && (
+              <div className="mt-2 text-sm text-gray-700">
+                {liveSummaries[note.id].summary}
+              </div>
+            )}
+            {liveSummaries[note.id]?.status === "FAILED" && (
+              <div className="mt-2 text-sm text-red-600">
+                Summary could not be generated
+              </div>
+            )}
           </li>
         ))}
       </ul>

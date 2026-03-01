@@ -11,7 +11,7 @@ interface EditPanelProps {
   initialNote: Note;
 }
 
-const API_URL = "/api/notes";
+const GRAPHQL_URL = "http://localhost:8000/graphql";
 
 export function EditPanel({ initialNote }: EditPanelProps) {
   const router = useRouter();
@@ -20,20 +20,33 @@ export function EditPanel({ initialNote }: EditPanelProps) {
     content: string;
     color: string;
   }) => {
-    const response = await fetch(`${API_URL}/${initialNote.id}`, {
-      method: "PUT",
+    const response = await fetch(GRAPHQL_URL, {
+      method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        content: updatedNote.content,
-        color: updatedNote.color,
+        query: `
+          mutation UpdateNote($noteId: ID!, $content: String!, $color: String) {
+            updateNote(noteId: $noteId, input: { content: $content, color: $color }) {
+              id
+            }
+          }
+        `,
+        variables: {
+          noteId: Number(initialNote.id),
+          content: updatedNote.content,
+          color: updatedNote.color,
+        },
       }),
     });
 
-    if (response.ok) {
-      router.refresh();
-      router.push("/");
+    const result = await response.json();
+    if (response.ok && !result.errors) {
+      setTimeout(() => {
+        router.refresh();
+        router.push("/");
+      }, 500);
     }
   };
 
@@ -42,13 +55,29 @@ export function EditPanel({ initialNote }: EditPanelProps) {
       return;
     }
 
-    const response = await fetch(`${API_URL}/${initialNote.id}`, {
-      method: "DELETE",
+    const response = await fetch(GRAPHQL_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: `
+          mutation DeleteNote($noteId: ID!) {
+            deleteNote(noteId: $noteId)
+          }
+        `,
+        variables: {
+          noteId: Number(initialNote.id),
+        },
+      }),
     });
 
-    if (response.ok) {
-      router.refresh();
-      router.push("/");
+    const result = await response.json();
+    if (response.ok && !result.errors && result.data?.deleteNote) {
+      setTimeout(() => {
+        router.refresh();
+        router.push("/");
+      }, 500);
     }
   };
 

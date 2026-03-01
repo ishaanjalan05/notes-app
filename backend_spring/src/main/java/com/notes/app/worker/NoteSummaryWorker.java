@@ -61,6 +61,8 @@ public class NoteSummaryWorker {
             }
             log.setStatus("PROCESSING");
             eventLogRepository.save(log);
+            System.out.println("NoteSummaryWorker.java: Sent to WebSocket /topic/note-summaries: PROCESSING for note " + noteId);
+            socket.convertAndSend("/topic/note-summaries", "{\"noteId\":\"" + noteId + "\", \"status\":\"PROCESSING\", \"timestamp\":" + parsedEvent.getTimestamp() + "}");
 
             NoteSummaryRequest request = NoteSummaryRequest.newBuilder()
                 .setNoteId(noteId)
